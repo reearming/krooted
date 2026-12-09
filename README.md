@@ -3,7 +3,7 @@
 ## Manual integration
 run 
 ```
-curl -LSs "https://raw.githubusercontent.com/reearming/rooted/refs/heads/builtin/drivers/rooted/setup.sh" | bash
+curl -LSs "https://raw.githubusercontent.com/reearming/krooted/refs/heads/builtin/drivers/krooted/setup.sh" | bash
 ```
 
 then
