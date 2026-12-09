@@ -14,4 +14,4 @@ grep "obj-\$(CONFIG_KROOTED)   += $REPO/" drivers/Makefile > /dev/null || echo "
 
 grep "$REPO/" .gitignore > /dev/null || echo "$REPO/" >> .gitignore
 
-grep "source \"drivers/$REPO/Kconfig\"" > /dev/null || sed -i '/endmenu/i source "drivers/krooted/Kconfig"' drivers/Kconfig
+grep "source \"drivers/$REPO/Kconfig\"" drivers/Kconfig > /dev/null || sed -i '/endmenu/i source "drivers/krooted/Kconfig"\n' drivers/Kconfig
