@@ -1,4 +1,4 @@
-CC := aarch64-linux-android28-clang
+CC := aarch64-linux-android26-clang
 LD ?= lld
 
 export CFLAGS ?=	-O2 -Wall -Wextra
