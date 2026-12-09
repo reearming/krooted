@@ -4,10 +4,12 @@ KERNEL_ROOT=$(pwd)
 REPO_OWNER="reearming"
 REPO="rooted"
 
+rm -rf rooted
+git clone "https://github.com/$REPO_OWNER/$REPO"
+rm -rf rooted/.git
 
-git remote add rooted "https://github.com/$REPO_OWNER/$REPO" || git remote set-url ROOTED "https://github.com/$REPO_OWNER/$REPO"
-
-git fetch my_root "$BRANCH" --depth=1
-git checkout -f FETCH_HEAD -- .
+ln -sfn "$PWD/rooted/drivers/rooted" drivers/rooted
 
 grep "obj-\$(CONFIG_ROOTED)   += rooted/" drivers/Makefile > /dev/null || echo "obj-\$(CONFIG_ROOTED)   += rooted/" >> drivers/Makefile
+
+grep "rooted/" .gitignore || echo "rooted/" >> .gitignore
