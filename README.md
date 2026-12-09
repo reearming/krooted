@@ -17,3 +17,4 @@ if you keep something that no one but you should be able to read on your phone, 
 
 tested only with Linux 4.14 on xiaomi-vayu running LineageOS 23.2
 
+you will need to run su --daemon as root to grant root permission for non-interactive environments
