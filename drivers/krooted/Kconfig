@@ -1,5 +1,5 @@
-config ROOTED
-    bool "rooted minimal root support"
+config KROOTED
+    bool "krooted minimal root support"
     default y
     select CRYPTO
     select CRYPTO_SHA256

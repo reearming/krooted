@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include <linux/uaccess.h>
 #include <linux/cred.h>
-#include "rooted_secret.h"
+#include "krooted_secret.h"
 
 static DEFINE_MUTEX(rooted_auth_lock);
 
@@ -36,7 +36,7 @@ inline unsigned char rooted_verify_password(const char *user_pass, size_t pass_l
 
 		err = crypto_shash_init(desc);
 		if (!err)
-			err = crypto_shash_update(desc, ROOTED_SALT, strlen(ROOTED_SALT));
+			err = crypto_shash_update(desc, KROOTED_SALT, strlen(KROOTED_SALT));
 		if (!err)
 			err = crypto_shash_update(desc, user_pass, pass_len);
 		if (!err)
@@ -51,7 +51,7 @@ inline unsigned char rooted_verify_password(const char *user_pass, size_t pass_l
 		bin2hex(computed_hex, computed_hash, 32);
 		computed_hex[64] = '\0';
 
-		if (crypto_memneq(computed_hex, ROOTED_HASH_HEX, 64) == 0)
+		if (crypto_memneq(computed_hex, KROOTED_HASH_HEX, 64) == 0)
 			invalid = 0;
 	}
 

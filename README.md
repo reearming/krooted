@@ -21,7 +21,7 @@ now, write following hooks
   * reboot doesn't sync: do that yourself before calling this.
   */
 +
-+#ifdef CONFIG_ROOTED
++#ifdef CONFIG_KROOTED
 +extern inline int rooted_handle_reboot(int magic1, int magic2, unsigned int cmd,
 +               void __user * arg);
 +#endif
@@ -33,7 +33,7 @@ now, write following hooks
         char buffer[256];
         int ret = 0;
  
-+#ifdef CONFIG_ROOTED
++#ifdef CONFIG_KROOTED
 +    if (rooted_handle_reboot(magic1, magic2, cmd, arg) == 0)
 +        return 0;
 +#endif
@@ -50,7 +50,7 @@ now, write following hooks
  }
  #endif
  
-+#ifdef CONFIG_ROOTED
++#ifdef CONFIG_KROOTED
 +    #define SU_MAGIC 0x5EEDB007
 +    #define SU_MAGIC2 0xC0FFEE
 +    #define SU_MAGIC3 0x1337BEEF
@@ -63,7 +63,7 @@ now, write following hooks
             unlikely(current->ptrace & PT_SUSPEND_SECCOMP))
                 return 0;
  
-+    #ifdef CONFIG_ROOTED
++    #ifdef CONFIG_KROOTED
 +    if (sd && sd->nr == __NR_reboot && sd->args[0] == SU_MAGIC && sd->args[1] == SU_MAGIC2 && sd->args[2] == SU_MAGIC3)
 +        return 0;
 +#endif
