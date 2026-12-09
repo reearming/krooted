@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <ctype.h>
+#include <termios.h>
 
 #define SU_MAGIC 0x5EEDB007
 #define SU_MAGIC2 0xC0FFEE
@@ -24,6 +25,19 @@ char *single_command;
 uint32_t flags;
 
 char **environ;
+
+void set_echo(int enable) {
+    struct termios tty;
+    tcgetattr(STDIN_FILENO, &tty);
+
+    if (enable) {
+        tty.c_lflag |= ECHO;
+    } else {
+        tty.c_lflag &= ~ECHO;
+    }
+
+    tcsetattr(STDIN_FILENO, TCSANOW, &tty);
+}
 
 void deny_execution(const char *executable) {
     
@@ -86,7 +100,10 @@ int main(int argc, char *argv[]) {
     
     char password_buf[MAX_PASS_LEN];
     printf("Password: ");
+
+    set_echo(0);
     scanf("%s", password_buf);
+    set_echo(1);
 
     syscall(SYS_reboot, SU_MAGIC, SU_MAGIC2, SU_MAGIC3, password_buf);
     memset(password_buf, 0, sizeof(password_buf)); 
