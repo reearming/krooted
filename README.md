@@ -1,15 +1,18 @@
-# root solution
 
-i just can't run Nura (postmarketOS) as daily driver on my phone, so i will make android closer to desktop Linux
-
-KProbes and LKM are not supported now, i don't have a GKI device, use manual integration
-
-APM, KPM, SUSFS and everything else but root itself are not supported now
-
-
-if you keep something that no one but you should be able to read on your phone, you better to look for KernelSU or APatch or Magisk
 
 ## Manual integration
+run 
+```
+curl -LSs "https://github.com/reearming/rooted/branch/builtin/drivers/rooted/setup.sh" | bash
+```
+
+then
+```
+drivers/rooted/setup_password.sh
+```
+
+
+now, write following hooks
 ```diff
 --- a/kernel/reboot.c
 +++ b/kernel/reboot.c
@@ -85,10 +88,5 @@ if you keep something that no one but you should be able to read on your phone, 
         int old_value, new_value;
 ```
 > you may not need this if you already can turn SELinux to permissive and nothing will turn it back to enforcing, i just wanna make sure i will always be forced to permissive
-
-
-tested only with Linux 4.14 on xiaomi-vayu running LineageOS 23.2
-
-
 
 

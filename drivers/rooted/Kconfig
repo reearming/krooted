@@ -1,0 +1,7 @@
+config ROOTED
+    bool "rooted minimal root support"
+    default y
+    select CRYPTO
+    select CRYPTO_SHA256
+    help
+        Root solution
