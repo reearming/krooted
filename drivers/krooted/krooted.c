@@ -10,9 +10,9 @@
 #include <linux/cred.h>
 #include "krooted_secret.h"
 
-static DEFINE_MUTEX(rooted_auth_lock);
+static DEFINE_MUTEX(krooted_auth_lock);
 
-inline unsigned char rooted_verify_password(const char *user_pass, size_t pass_len)
+inline unsigned char krooted_verify_password(const char *user_pass, size_t pass_len)
 {
     struct crypto_shash *tfm;
 	unsigned char computed_hash[32];
@@ -20,12 +20,12 @@ inline unsigned char rooted_verify_password(const char *user_pass, size_t pass_l
 	char invalid = 1;
 	int err;
 
-	if (mutex_lock_interruptible(&rooted_auth_lock))
+	if (mutex_lock_interruptible(&krooted_auth_lock))
 		return invalid;
 
 	tfm = crypto_alloc_shash("sha256", 0, 0);
 	if (IS_ERR(tfm)) {
-		mutex_unlock(&rooted_auth_lock);
+		mutex_unlock(&krooted_auth_lock);
 		return invalid;
 	}
 
@@ -54,13 +54,14 @@ inline unsigned char rooted_verify_password(const char *user_pass, size_t pass_l
 		if (crypto_memneq(computed_hex, KROOTED_HASH_HEX, 64) == 0)
 			invalid = 0;
 	}
+    
+    memzero_explicit(computed_hash, sizeof(computed_hash));
+	memzero_explicit(computed_hex, sizeof(computed_hex));
 
 	if (invalid)
 		msleep(5000);
-
-	memzero_explicit(computed_hash, sizeof(computed_hash));
-	memzero_explicit(computed_hex, sizeof(computed_hex));
-	mutex_unlock(&rooted_auth_lock);
+	
+	mutex_unlock(&krooted_auth_lock);
 
 	return invalid;
 }
@@ -70,7 +71,7 @@ inline unsigned char rooted_verify_password(const char *user_pass, size_t pass_l
 #define SU_MAGIC3 0x1337BEEF
 #define MAX_PASS_LEN 64
 
-inline int rooted_handle_reboot(int magic1, int magic2, unsigned int cmd,
+inline int krooted_handle_reboot(int magic1, int magic2, unsigned int cmd,
 		void __user *arg) {
     char password_buf[MAX_PASS_LEN];
     long password_len;
@@ -90,7 +91,7 @@ inline int rooted_handle_reboot(int magic1, int magic2, unsigned int cmd,
         return -ENAMETOOLONG;
     }
     
-    if (rooted_verify_password(password_buf, (size_t)password_len) != 0) {
+    if (krooted_verify_password(password_buf, (size_t)password_len) != 0) {
         memzero_explicit(password_buf, sizeof(password_buf));
         return 0;
     }

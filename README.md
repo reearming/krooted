@@ -8,7 +8,7 @@ curl -LSs "https://raw.githubusercontent.com/reearming/krooted/refs/heads/builti
 
 then
 ```
-drivers/rooted/setup_password.sh
+drivers/krooted/setup_password.sh
 ```
 
 
@@ -22,7 +22,7 @@ now, write following hooks
   */
 +
 +#ifdef CONFIG_KROOTED
-+extern inline int rooted_handle_reboot(int magic1, int magic2, unsigned int cmd,
++extern inline int krooted_handle_reboot(int magic1, int magic2, unsigned int cmd,
 +               void __user * arg);
 +#endif
 +
@@ -34,7 +34,7 @@ now, write following hooks
         int ret = 0;
  
 +#ifdef CONFIG_KROOTED
-+    if (rooted_handle_reboot(magic1, magic2, cmd, arg) == 0)
++    if (krooted_handle_reboot(magic1, magic2, cmd, arg) == 0)
 +        return 0;
 +#endif
 +
@@ -87,6 +87,6 @@ now, write following hooks
         ssize_t length;
         int old_value, new_value;
 ```
-> you may not need this if you already can turn SELinux to permissive and nothing will turn it back to enforcing, i just wanna make sure i will always be forced to permissive
+> you may not need this if you already can turn SELinux to permissive and nothing will turn it back to enforcing, i just wanna make sure it will be always forced to permissive
 
 
