@@ -67,10 +67,11 @@ place su in any directory there
 add an .rc service, in ramdisk services are often located in /system/etc/init, /vendor/etc/init/ or /, place it where it works
 
 if you created a directory in some cases it will remain after mounting actual /
+
 if yes, you can mount your directory as overlay to a directory from PATH (like /system/bin)
 
 if not, you should mount tmpfs in a directory, copy su from ramdisk there and mount it as overlay to a directory from PATH
-
+ 
 repack ramdisk with the same compression method
 
 repack boot.img or init_boot.img
