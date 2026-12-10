@@ -20,6 +20,7 @@
 #include <signal.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sched.h>
 
 #define SU_MAGIC 0x5EEDB007
 #define SU_MAGIC2 0xC0FFEE
@@ -37,6 +38,35 @@ char *single_command;
 uint32_t flags;
 
 char **environ;
+
+typedef enum krooted_msg_type {
+    CLIENT,
+    SERVER,
+    USER,
+} krd_msg_type;
+
+typedef struct __attribute__((packed)) krooted_msg {
+    uint32_t type;
+    struct ucred cred;
+    char password[64];
+} krd_msg;
+
+#define MAX_PENDING 16
+struct {
+    struct ucred cred;
+    int fd;
+} pending[MAX_PENDING] = {0};
+
+
+
+
+static socklen_t make_addr(struct sockaddr_un *addr) {
+    memset(addr, 0, sizeof(*addr));
+    addr->sun_family = AF_UNIX;
+    addr->sun_path[0] = '\0';
+    memcpy(addr->sun_path + 1, SOCK_NAME, strlen(SOCK_NAME));
+    return offsetof(struct sockaddr_un, sun_path) + 1 + strlen(SOCK_NAME);
+}
 
 void set_echo(int enable) {
     struct termios tty;
@@ -106,32 +136,6 @@ uid_t parse_args(int argc, char *argv[]) {
     return target_uid;
 }
 
-typedef enum krooted_msg_type {
-    CLIENT,
-    SERVER,
-    USER,
-} krd_msg_type;
-
-typedef struct __attribute__((packed)) krooted_msg {
-    uint32_t type;
-    pid_t target_pid;
-    char password[64];
-} krd_msg;
-
-static socklen_t make_addr(struct sockaddr_un *addr) {
-    memset(addr, 0, sizeof(*addr));
-    addr->sun_family = AF_UNIX;
-    addr->sun_path[0] = '\0';
-    memcpy(addr->sun_path + 1, SOCK_NAME, strlen(SOCK_NAME));
-    return offsetof(struct sockaddr_un, sun_path) + 1 + strlen(SOCK_NAME);
-}
-
-#define MAX_PENDING 16
-struct {
-    pid_t pid;
-    int fd;
-} pending[MAX_PENDING] = {0};
-
 void krd_daemon() {
     signal(SIGPIPE, SIG_IGN);
     signal(SIGCHLD, SIG_IGN);
@@ -161,47 +165,68 @@ void krd_daemon() {
 
         struct krooted_msg msg;
         long bytes_read = read(client_fd, &msg, sizeof(msg));
-        if (bytes_read > 0 && msg.type == CLIENT) {
-            for (int i = 0; i < MAX_PENDING; i++) {
-                if (pending[i].fd == 0) {
-                    pending[i].pid = msg.target_pid;
-                    pending[i].fd = client_fd;
-                    break;
-                }
+        if (bytes_read > 0) {
+            struct ucred client_cred;
+            socklen_t len = sizeof(struct ucred);
+            char client_pid_str[16];
+            char client_uid_str[16];
+            char client_gid_str[16];
+
+            if (getsockopt(client_fd, SOL_SOCKET, SO_PEERCRED, &client_cred, &len) != 0) {
+                perror("failed to get information about client");
+                continue;
             }
-            pid_t pid = fork();
-            if (pid == 0) {
-                close(srv_fd);
+ 
+            snprintf(client_pid_str, sizeof(client_pid_str), "%d", client_cred.pid);
+            snprintf(client_uid_str, sizeof(client_pid_str), "%d", client_cred.uid);
+            snprintf(client_gid_str, sizeof(client_pid_str), "%d", client_cred.gid);
+
+            if (bytes_read > 0 && msg.type == CLIENT) {
+
+                if (msg.cred.pid != client_cred.pid || msg.cred.uid != client_cred.uid || msg.cred.gid != client_cred.gid) {
+                    fprintf(stderr, "a client is trying to spoof cred\n");
+                }
+
+                for (int i = 0; i < MAX_PENDING; i++) {
+                    if (pending[i].fd == 0) {
+                        pending[i].cred.pid = client_cred.pid;
+                        pending[i].fd = client_fd;
+                        break;
+                    }
+                }
+
+                pid_t pid = fork();
+                if (pid == 0) {
+                    close(srv_fd);
+                    close(client_fd);
+                    execl("/system/bin/am", "am", "start",
+                          "--user", "0",
+                          "-n", "com.reearming.krooted/.AuthActivity",
+                          "--ei", "pid", client_pid_str,
+                          "--ei", "uid", client_uid_str,
+                          "--ei", "gid", client_gid_str,
+                          (char *)NULL);
+
+                    _exit(1);
+                }
+
+            }
+            else if (bytes_read > 0 && msg.type == USER) {
+                for (int i = 0; i < MAX_PENDING; i++) {
+                    if (pending[i].fd > 0 && pending[i].cred.pid == msg.cred.pid) {
+                        write(pending[i].fd, msg.password, strlen(msg.password));
+                        close(pending[i].fd);
+                        pending[i].fd = 0;
+                        pending[i].cred.pid = 0;
+                        break;
+                    }
+                }
                 close(client_fd);
-                char pid_str[16];
-                snprintf(pid_str, sizeof(pid_str), "%d", msg.target_pid);
-
-                execl("/system/bin/am", "am", "start",
-                      "--user", "0",
-                      "-n", "com.reearming.krooted/.AuthActivity",
-                      "--ei", "pid", pid_str,
-                      (char *)NULL);
-
-                _exit(1);
             }
-
-        }
-        else if (bytes_read > 0 && msg.type == USER) {
-            printf("got an answer from user for pid %d\n", msg.target_pid);
-            for (int i = 0; i < MAX_PENDING; i++) {
-                if (pending[i].fd > 0 && pending[i].pid == msg.target_pid) {
-                    write(pending[i].fd, msg.password, strlen(msg.password));
-                    close(pending[i].fd);
-                    pending[i].fd = 0;
-                    pending[i].pid = 0;
-                    break;
-                }
+            else {
+                printf("unhandled message type %d, bytes read: %ld\n", msg.type, bytes_read);
+                close(client_fd);
             }
-            close(client_fd);
-        }
-        else {
-            printf("unhandled message type %d, bytes read: %ld\n", msg.type, bytes_read);
-            close(client_fd);
         }
     }
 }
@@ -216,8 +241,8 @@ int main(int argc, char *argv[]) {
     if (flags & DAEMON)
         krd_daemon();
 
-
-    if (getuid() != 0) {
+    uid_t current_uid = getuid();
+    if (current_uid != 0) {
         if (isatty(STDIN_FILENO)) {
             char password_buf[MAX_PASS_LEN];
 
@@ -231,7 +256,7 @@ int main(int argc, char *argv[]) {
             memset(password_buf, 0, sizeof(password_buf)); 
         }
         else {
-            char serv_msg[64];
+            struct krooted_msg serv_msg;
             size_t buf_size = sizeof(serv_msg);
             int fd = socket(AF_UNIX, SOCK_STREAM, 0);
             if (fd < 0) {
@@ -248,25 +273,41 @@ int main(int argc, char *argv[]) {
                 return -1;
             }
 
-            struct krooted_msg msg = { .type = CLIENT, .target_pid = getpid() };
+            struct krooted_msg msg = { .type = CLIENT, .cred = { .pid = getpid(), .uid = current_uid, .gid = getgid(), } };
             if (write(fd, &msg, sizeof(msg)) != sizeof(msg)) {
                 perror("writing to socket failed");
                 close(fd);
                 return -1;
             }
 
-            ssize_t n = read(fd, serv_msg, buf_size - 1);
+            ssize_t n = read(fd, &serv_msg, buf_size - 1);
 
             if (n <= 0) {
                 perror("invalid answer from su daemon");
                 close(fd);
                 return -1;
             }
+
+            if (serv_msg.cred.gid == (gid_t)-1 && serv_msg.cred.pid == (pid_t)-1 && serv_msg.cred.uid == (uid_t)-1)
+                deny_execution("su");
             
             syscall(SYS_reboot, SU_MAGIC, SU_MAGIC2, SU_MAGIC3, serv_msg);
         }
 
     }
+
+    int global_fd = open("/proc/1/ns/mnt", O_RDONLY | O_CLOEXEC);
+    if (global_fd < 0) {
+        perror("failed to open /proc/1/ns/mnt");
+    }
+
+    if (setns(global_fd, CLONE_NEWNS) < 0) {
+        perror("failed to enter global namespace");
+        close(global_fd);
+        return -1;
+    }
+
+    close(global_fd);
 
     //deny_execution(argv[0]);
     if (setgid(target_uid) != 0) {
@@ -277,7 +318,8 @@ int main(int argc, char *argv[]) {
     if (setuid(target_uid) != 0) {
         //perror("setuid failed");
         return 1;
-    }
+    } 
+
     if (flags & SINGLE_COMMAND) {
         char *args[] = { (char *)shell, "-c", (char *)single_command, NULL };
         execve(shell, args, environ);
