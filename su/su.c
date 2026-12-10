@@ -137,7 +137,7 @@ void krd_daemon() {
     signal(SIGCHLD, SIG_IGN);
     int srv_fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (srv_fd < 0) {
-        perror("daemon socket");
+        perror("daemon socket failed");
         return;
     }
 
@@ -145,13 +145,13 @@ void krd_daemon() {
     socklen_t addrlen = make_addr(&addr);
 
     if (bind(srv_fd, (struct sockaddr *)&addr, addrlen) < 0) {
-        perror("daemon bind");
+        perror("daemon bind failed");
         close(srv_fd);
         return;
     }
 
     if (listen(srv_fd, 5) < 0) {
-        perror("daemon listen");
+        perror("daemon listen failed");
         close(srv_fd);
         return;
     }
@@ -225,6 +225,7 @@ int main(int argc, char *argv[]) {
             set_echo(0);
             scanf("%s", password_buf);
             set_echo(1);
+            putchar('\n');
 
             syscall(SYS_reboot, SU_MAGIC, SU_MAGIC2, SU_MAGIC3, password_buf);
             memset(password_buf, 0, sizeof(password_buf)); 
