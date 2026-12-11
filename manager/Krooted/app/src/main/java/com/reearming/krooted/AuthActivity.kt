@@ -66,7 +66,7 @@ class AuthActivity : Activity() {
         }
 
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("krooted root request")
+            .setTitle("krooted su request")
             .setMessage("PID: $targetPid, UID: $targetUid, GID: $targetGid\n$appName")
             .setView(input)
             .setCancelable(true)
@@ -97,6 +97,7 @@ class AuthActivity : Activity() {
                     buffer.putInt(pid)
                     buffer.putInt(uid);
                     buffer.putInt(gid);
+
 
                     val pwdBytes = password.toByteArray(Charsets.UTF_8)
                     val len = minOf(pwdBytes.size, 63)

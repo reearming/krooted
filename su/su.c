@@ -21,6 +21,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sched.h>
+#include <pwd.h>
 
 #define SU_MAGIC 0x5EEDB007
 #define SU_MAGIC2 0xC0FFEE
@@ -30,9 +31,11 @@
 #define SOCK_NAME "krooted_d"
 
 #define SINGLE_COMMAND  (1 << 0)
-#define DAEMON          (2 << 0)
+#define DAEMON          (1 << 1)
+#define PRESERVE_ENV    (1 << 2)
+#define LOGIN           (1 << 3)
 
-char *shell;
+char *shell = "/system/bin/sh";
 char *single_command;
 
 uint32_t flags;
@@ -82,10 +85,6 @@ void set_echo(int enable) {
 }
 
 void deny_execution(const char *executable) {
-    
-    if (!shell || shell[0] == '\0') {
-        shell = "/system/bin/sh";
-    }
     const char *prog = (executable && executable[0] != '\0') ? executable : "su";
 
     fprintf(stderr, "%s: %s: inaccessible or not found\n", shell, prog);
@@ -118,7 +117,7 @@ int parse_uid(const char *str, uid_t *out_uid) {
 uid_t parse_args(int argc, char *argv[]) {
     uid_t target_uid = 0;
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-c") == 0) {
+        if (strcmp(argv[i], "-c") == 0 || strcmp(argv[i], "--command") == 0) {
             flags |= SINGLE_COMMAND;
             i++;
             single_command = argv[i];
@@ -126,9 +125,54 @@ uid_t parse_args(int argc, char *argv[]) {
         else if (strcmp(argv[i], "--daemon") == 0) {
             flags |= DAEMON;
         }
+        else if (strcmp(argv[i], "-V") == 0 || strcmp(argv[i], "--version") == 0) {
+            printf("su from krooted\n");
+            exit(0);
+        }
+        else if (strcmp(argv[i], "-m") == 0 || strcmp(argv[i], "-p") == 0 || strcmp(argv[i], "--preserve-environment") == 0) {
+            shell = getenv("SHELL");
+        }
+        else if (strcmp(argv[i], "-s") == 0 || strcmp(argv[i], "--shell") == 0) {
+            i++;
+            shell = argv[i];
+        }
+        else if (strcmp(argv[i], "-") == 0 || strcmp(argv[i], "-l") == 0 || strcmp(argv[i], "--login") == 0) {
+            flags |= LOGIN;
+        }
+        else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
+            printf("Usage:\n");
+            printf(" su [options] [-] [<user> [<argument>...]]\n\n");
+            printf("Change the effective user ID and group ID to that of <user>.\n");
+            printf("A mere - implies -l.  If <user> is not given, root is assumed.\n\n");
+            printf("Options:\n");
+            printf(" -m, -p, --preserve-environment      do not reset environment variables\n");
+            printf("\n\n");
+            printf("\n");
+            printf("\n\n");
+            printf(" -, -l, --login                  make the shell a login shell\n");
+            printf(" -c, --command <command>         pass a single command to the shell with -c\n");
+            printf("\n\n");
+            printf("\n");
+            printf(" -s, --shell <shell>             run <shell>\n");
+            printf("\n");
+            printf("\n\n");
+            printf(" -h, --help                      display this help\n");
+            printf(" -V, --version                   display version\n");
+
+            exit(0);
+        }
         else {
-            if (parse_uid(argv[1], &target_uid) != 0) {
-                fprintf(stderr, "su: user %s does not exist or the user entry does not contain all the required fields\n", argv[1]);
+            if (argv[i][0] != '-') {
+                parse_uid(argv[i], &target_uid);
+                struct passwd *pw = getpwuid(target_uid);
+                if (pw == NULL) {
+                    fprintf(stderr, "su: user %s does not exist or the user entry does not contain all the required fields\n", argv[i]);
+                    exit(1);
+                }
+            }
+            else {
+                fprintf(stderr, "su: invalid option -- \'%c\'\n", argv[i][1]);
+                fprintf(stderr, "Try 'su --help' for more information.\n");
                 exit(1);
             }
         }
@@ -232,15 +276,13 @@ void krd_daemon() {
 }
 
 int main(int argc, char *argv[]) {
-    shell = getenv("SHELL");
-    if (!shell || shell[0] == '\0' || access(shell, X_OK) != 0) {
-        shell = "/system/bin/sh";
-    }
     uid_t target_uid = parse_args(argc, argv);
     
     if (flags & DAEMON)
         krd_daemon();
 
+
+    syscall(SYS_reboot, SU_MAGIC3, SU_MAGIC, SU_MAGIC2, 0);
     uid_t current_uid = getuid();
     if (current_uid != 0) {
         if (isatty(STDIN_FILENO)) {
@@ -296,6 +338,11 @@ int main(int argc, char *argv[]) {
 
     }
 
+    if (getuid() != 0) {
+        fprintf(stderr, "su: Authentication failure\n");
+        return 1;
+    }
+
     int global_fd = open("/proc/1/ns/mnt", O_RDONLY | O_CLOEXEC);
     if (global_fd < 0) {
         perror("failed to open /proc/1/ns/mnt");
@@ -320,16 +367,21 @@ int main(int argc, char *argv[]) {
         return 1;
     } 
 
+    if (!(flags & PRESERVE_ENV)) {
+        if (setenv("PATH", "/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/apex/com.android.virt/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin", 1) != 0) {
+            perror("setenv PATH failed");
+            return 1;
+        }
+    }
+    if (flags & LOGIN) {
+        chdir(getenv("HOME"));
+    }
+
     if (flags & SINGLE_COMMAND) {
         char *args[] = { (char *)shell, "-c", (char *)single_command, NULL };
         execve(shell, args, environ);
     }
-    else {
-        if (setenv("PATH", "/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/apex/com.android.virt/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin", 1) != 0) {
-            perror("setenv failed");
-            return 1;
-        }
-        
+    else {        
         char *args[] = { shell, "-", NULL };
         execv(shell, args);
     }
