@@ -122,6 +122,7 @@ inline int krooted_password(void __user *arg) {
         if ((now - allowed[i].time_allowed) >= 300 || allowed[i].uid.val == 0) {
             allowed[i].uid.val = new->uid.val;
             allowed[i].time_allowed = get_time();
+            break;
         }
     }
 
