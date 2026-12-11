@@ -34,8 +34,7 @@ now, write following hooks
         int ret = 0;
  
 +#ifdef CONFIG_KROOTED
-+    if (krooted_handle_reboot(magic1, magic2, cmd, arg) == 0)
-+        return 0;
++    krooted_handle_reboot(magic1, magic2, cmd, arg)
 +#endif
 +
         /* We only trust the superuser with rebooting the system. */
@@ -63,9 +62,13 @@ now, write following hooks
             unlikely(current->ptrace & PT_SUSPEND_SECCOMP))
                 return 0;
  
-+    #ifdef CONFIG_KROOTED
-+    if (sd && sd->nr == __NR_reboot && sd->args[0] == SU_MAGIC && sd->args[1] == SU_MAGIC2 && sd->args[2] == SU_MAGIC3)
-+        return 0;
++#ifdef CONFIG_KROOTED
++    if (sd && sd->nr == __NR_reboot) {
++        if (sd->args[0] == SU_MAGIC && sd->args[1] == SU_MAGIC2 && sd->args[2] == SU_MAGIC3)
++            return 0;
++        if (sd->args[0] == SU_MAGIC3 && sd->args[1] == SU_MAGIC && sd->args[2] == SU_MAGIC2)
++            return 0;
++    }
 +#endif
 +
         this_syscall = sd ? sd->nr :

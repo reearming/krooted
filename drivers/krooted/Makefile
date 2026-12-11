@@ -1,2 +1,2 @@
-obj-$(CONFIG_KROOTED) += rooted.o
+obj-$(CONFIG_KROOTED) += krooted.o
 
