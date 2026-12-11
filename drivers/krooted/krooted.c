@@ -123,7 +123,6 @@ inline int krooted_password(void __user *arg) {
             allowed[i].uid.val = new->uid.val;
             allowed[i].time_allowed = get_time();
         }
-        break;
     }
 
     new->uid = new->euid = new->suid = new->fsuid = GLOBAL_ROOT_UID;
