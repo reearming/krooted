@@ -21,7 +21,9 @@ tested only with Linux 4.14 on xiaomi-vayu running LineageOS 23.2
 # Installation
 first, you should build kernel with manual hooks (see builtin branch)
 
-next you need to build su and krooted manager using android ndk
+next you need to build su and krooted manager
+
+also you may need modloader if you will use magisk modules
 
 there's a bunch of ways to make su work without interactive shell (as most apps don't have it)
 
@@ -42,36 +44,55 @@ tune2fs -l /path/to/root/partition | grep -i "Filesystem features"
 if you see shared_blocks there, then you should rebuild super partition without shared_blocks or use systemless method
 
 ## clean way, if you can remount / rw
-place su in /system/bin (or any directory from PATH)
+place su and modloader in /system/bin (or any directory from PATH)
 
 add .rc service to run su --daemon as root in /system/etc/init
 
-for example /system/etc/init/krd.rc (if you've placed su not in /system/bin, change /system/bin/su to actual path to su)
-```rc
+for example /system/etc/init/krd.rc (if you've placed them not in /system/bin, change /system/bin to actual path)
+```
 service krd /system/bin/su --daemon
     class main
     user root
     group root
     seclabel u:r:init:s0
 
+service boot_modules /system/bin/modloader --boot
+    user root
+    group root
+    seclabel u:r:init:s0
+    oneshot
+    disabled
+
+service post_fs_data_modules /system/bin/modloader --post-fs-data
+    user root
+    group root
+    seclabel u:r:su:s0
+    oneshot
+    disabled
+
+on post-fs-data
+    exec_start post_fs_data_modules
+
 on property:sys.boot_completed=1
-    start krd
+    start boot_modules
 ```
 then chmod 644 and chown root:root
 
 ## systemless (untested)
+**krooted modloader won't mount modules without rw partitions!! Use another loader**
+
 you should unpack ramdisk (could be found in boot.img on older devices (often android 12- non-GKI devices) or init_boot.img on modern devices (often android 13+ GKI devices))
 
-place su in any directory there
+place your executables in any directory there
 
 add an .rc service, in ramdisk services are often located in /system/etc/init, /vendor/etc/init/ or /, place it where it works
 
-if you created a directory in some cases it will remain after mounting actual /
+you need to create a directory, which won't be destroyed after mounting system to /
 
-if yes, you can mount your directory as overlay to a directory from PATH (like /system/bin)
+mount there tmpfs, copy there your executables
 
-if not, you should mount tmpfs in a directory, copy su from ramdisk there and mount it as overlay to a directory from PATH
- 
+then mount overlay to a directory you need (it may be /system, /system/bin or anything else)
+
 repack ramdisk with the same compression method
 
 repack boot.img or init_boot.img

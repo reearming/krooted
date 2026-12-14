@@ -1,7 +1,7 @@
 CC := aarch64-linux-android26-clang
 LD ?= lld
 
-export CFLAGS ?=	-O2 -Wall -Wextra
+export CFLAGS ?=	-O2 -Wall -Wextra -static
 export BUILD_DIR := $(CURDIR)/out
 
 .PHONY: all 
@@ -13,4 +13,5 @@ prepare:
 
 target: 
 	$(MAKE) -C su
+	$(MAKE) -C modloader
 	

@@ -1,7 +1,7 @@
 CC := aarch64-linux-android26-clang
 LD ?= lld
 
-CFLAGS ?=	-O2 -Wall -Wextra
+CFLAGS ?=	-O2 -Wall -Wextra -static
 BUILD_DIR ?= ../out
 
 SRCS := su.c
@@ -11,7 +11,7 @@ TARGET := su
 
 .PHONY: all
 
-all: su
+all: $(TARGET)
 
 $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) $(foreach m,$^,$(BUILD_DIR)/$(m)) -o $(BUILD_DIR)/$@
